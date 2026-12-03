@@ -6,8 +6,13 @@ a YAML entry in config/source_registry.yaml — no module needed. This builds on
 GenericSurveyAdapter per enabled entry; the worker isolates per-adapter failures,
 so one stale selector never costs the others.
 
-Sites needing real custom logic stay bespoke (aboki: multi-page; talentbase:
-label-based per-currency tables) — see docs/sources.md.
+Sites needing real custom logic stay bespoke (aboki: multi-page) — see
+docs/sources.md.
+
+Observations are stamped with fetch time, so a page that silently stops updating
+would look fresh forever. An entry whose page prints its own publish time can set
+`published_*`; the adapter then raises once that time is older than
+`max_age_hours`, dropping the source instead of trusting a frozen quote.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import yaml
@@ -27,6 +33,7 @@ from .base import BaseAdapter
 log = logging.getLogger("fxengine.adapters.generic")
 
 _NUM = re.compile(r"[\d,]+(?:\.\d+)?")
+_LAGOS = timezone(timedelta(hours=1))  # West Africa Time, no daylight saving
 
 
 def _to_float(text: str | None) -> float | None:
@@ -48,6 +55,10 @@ class RegistryEntry:
     buy_selector: str | None = None
     sell_selector: str | None = None
     currencies: tuple[str, ...] | None = None
+    published_selector: str | None = None
+    published_pattern: str | None = None
+    published_format: str | None = None
+    max_age_hours: float | None = None
 
 
 def load_registry(path=None) -> list[RegistryEntry]:
@@ -75,6 +86,10 @@ def load_registry(path=None) -> list[RegistryEntry]:
                 value_pattern=s.get("value_pattern"),
                 buy_selector=s.get("buy_selector"), sell_selector=s.get("sell_selector"),
                 currencies=tuple(ccys) if ccys else None,
+                published_selector=s.get("published_selector"),
+                published_pattern=s.get("published_pattern"),
+                published_format=s.get("published_format"),
+                max_age_hours=s.get("max_age_hours"),
             )
         )
     return entries
@@ -124,6 +139,25 @@ def parse_entry(entry: RegistryEntry, html: str, currencies) -> list[tuple[str, 
     return out
 
 
+def check_not_frozen(entry: RegistryEntry, html: str, now: datetime) -> None:
+    """Raise if the page's own publish time is missing or too old.
+
+    No-op for entries that don't declare `published_selector`. A missing time is
+    an error rather than a pass: if the markup changes, we must not lose the guard
+    without noticing.
+    """
+    if not entry.published_selector:
+        return
+    el = BeautifulSoup(html, "html.parser").select_one(entry.published_selector)
+    m = re.search(entry.published_pattern or "(.+)", el.get_text(" ", strip=True)) if el else None
+    if m is None:
+        raise ValueError(f"{entry.name}: publish time not found on page")
+    published = datetime.strptime(m.group(1), entry.published_format).replace(tzinfo=_LAGOS)
+    age_hours = (now - published).total_seconds() / 3600
+    if age_hours > entry.max_age_hours:
+        raise ValueError(f"{entry.name}: page is stale, last published {age_hours:.0f}h ago")
+
+
 class _Empty:
     def get_text(self, *a, **k) -> str:
         return ""
@@ -141,6 +175,7 @@ class GenericSurveyAdapter(BaseAdapter):
         resp = await self.client.get(self.entry.url)
         resp.raise_for_status()
         now = utcnow()
+        check_not_frozen(self.entry, resp.text, now)
         rows = parse_entry(self.entry, resp.text, settings.currencies)
         out = [Observation(self.name, self.tier, c, side, rate, now) for c, side, rate in rows]
         if not out:
