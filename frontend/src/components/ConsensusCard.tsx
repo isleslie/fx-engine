@@ -18,7 +18,6 @@ export default function ConsensusCard({ currency }: { currency: string }) {
 
   const { consensus, official } = data;
   const parallel = consensus.tiers.find((t) => t.tier === "tier1_aggregator");
-  const p2p = consensus.tiers.find((t) => t.tier === "tier2_p2p");
   const cbn = official?.rate ?? null;
   const vsCbn = (rate: number) =>
     cbn != null ? ((rate - cbn) / cbn) * 100 : null;
@@ -32,13 +31,6 @@ export default function ConsensusCard({ currency }: { currency: string }) {
       spread: parallel ? vsCbn(parallel.rate) : null,
     },
     {
-      key: "p2p",
-      label: "P2P (USDT/NGN)",
-      rate: p2p?.rate ?? null,
-      n: p2p?.n_sources ?? null,
-      spread: p2p ? vsCbn(p2p.rate) : null,
-    },
-    {
       key: "cbn",
       label: `Official (${official?.source ?? "CBN"})`,
       rate: cbn,
@@ -49,12 +41,12 @@ export default function ConsensusCard({ currency }: { currency: string }) {
 
   return (
     <section
-      aria-label="Latest rates by mechanism"
+      aria-label="Latest parallel and official rates"
       className="rounded-lg border border-line bg-ink-2 p-6"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="font-data text-[11px] uppercase tracking-widest text-muted">
-          {currency}/NGN · rates by mechanism
+          {currency}/NGN · parallel vs official
         </p>
         <p className="text-xs text-muted">
           confidence{" "}
@@ -68,7 +60,7 @@ export default function ConsensusCard({ currency }: { currency: string }) {
         </p>
       </div>
 
-      <div className="mt-5 grid gap-6 sm:grid-cols-3">
+      <div className="mt-5 grid gap-6 sm:grid-cols-2">
         {tiles.map((t) => (
           <div key={t.key}>
             <p className="font-data text-[11px] uppercase tracking-widest text-muted">

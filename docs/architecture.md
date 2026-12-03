@@ -52,6 +52,13 @@ Key decisions and the reasons:
 
 ## Consensus methodology (src/fxengine/engine/)
 
+> **P2P is switched off (2026-12-04).** Only tiers in `settings.active_tiers` feed the
+> consensus, reliability scores and API; the default is the survey tier alone. Quidax
+> and Luno are still ingested into `observations`, so P2P can return with no data gap.
+> Until then every currency is single-tier: the rate is the survey sub-consensus, the
+> inter-tier spread is null, and confidence is capped at 0.7. The tier-aware design
+> below is unchanged and applies again once a second tier is active.
+
 The defensible-estimate problem: there is no ground truth for the parallel rate.
 Worse, the sources are not even measuring the *same* thing — survey aggregators
 report street/BDC **cash** quotes, while transaction-based feeds report **USDT/NGN

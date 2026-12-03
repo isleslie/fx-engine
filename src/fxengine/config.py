@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Consensus tuning
     freshness_half_life_minutes: float = 90.0
     mad_k: float = 3.5  # outlier cut in scaled-MAD units
+    # Tiers that feed the consensus and are served by the API. Tiers left out are
+    # still ingested and stored, so they can be brought back with no data gap. P2P
+    # was switched off 2026-12-04; to restore it, add "tier2_p2p" here and put its
+    # line and tile back in the frontend.
+    active_tiers: list[str] = ["tier1_aggregator"]
     # Tier-aware consensus: blend weight per source mechanism, renormalised over
     # the tiers actually present in a run (a tier with no surviving source is
     # simply absent, so survey-only currencies fall back cleanly). Keys are the

@@ -23,6 +23,9 @@ sensitive; keep that framing in all user-facing copy).
   nairaspot skipped (client-rendered, robots-disallowed `/api/`). talentbase (domain gone)
   and nairatoday (frozen rates) dropped 2026-12-03. Tier-3 fintech
   verified and skipped — no app publishes its own posted rate (docs/sources.md).
+- ⏸ P2P hidden and unused since 2026-12-04, at the owner's request: not shown, and
+  not in the rate or confidence. Quidax + Luno readings are still saved. Switch:
+  `settings.active_tiers` (plus its chart line and tile in the frontend).
 - ✅ v2 methodology retrofit shipped (2026-06-13, PRs #4–#7): tier-aware consensus
   (survey vs transaction-based reconciled separately, then blended), per-source
   reliability EWMA, copycat independence guard, rejection/tier/spread surfaced in
@@ -73,7 +76,7 @@ TanStack Query, Recharts, Tailwind v4. Tooling: **uv** (Python), npm or pnpm (JS
 
 ```bash
 uv sync                                   # install backend deps
-uv run pytest -q                          # backend tests (80)
+uv run pytest -q                          # backend tests (83)
 uv run python -m fxengine.worker          # run worker (mock sources by default)
 uv run uvicorn fxengine.api.app:app --reload   # API on :8000
 cd frontend && npm install && npm run dev      # SPA on :5173, proxies /api → :8000
