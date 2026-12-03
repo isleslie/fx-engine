@@ -24,7 +24,8 @@ def client(tmp_path, monkeypatch):
         [
             Observation("aboki", Tier.AGGREGATOR, "USD", Side.BUY, 1490.0, now),
             Observation("aboki", Tier.AGGREGATOR, "USD", Side.SELL, 1510.0, now),
-            Observation("p2p", Tier.P2P, "USD", Side.MID, 1505.0, now),
+            Observation("ngnrates", Tier.AGGREGATOR, "USD", Side.MID, 1505.0, now),
+            Observation("quidax", Tier.P2P, "USD", Side.MID, 1505.0, now),
         ],
         ingested_at=now,
     )
@@ -39,8 +40,8 @@ def client(tmp_path, monkeypatch):
                 TierConsensus(Tier.AGGREGATOR, 1500.0, 1, 0, 0.0, 0.5),
                 TierConsensus(Tier.P2P, 1505.0, 1, 1, 0.0, 0.5),
             ),
-            rejected_sources=("p2p",),
-            correlated_pairs=(("aboki", "p2p"),),
+            rejected_sources=("ngnrates",),
+            correlated_pairs=(("aboki", "ngnrates"),),
         )
     )
     storage.upsert_reliability("USD", "aboki", 0.8, now)
@@ -74,10 +75,9 @@ def test_history_merges_series(client):
     has_consensus = any(p["consensus"] for p in body["points"])
     has_official = any(p["official"] for p in body["points"])
     assert has_consensus and has_official
-    # per-tier series present so the chart can plot parallel + p2p separately
+    # the survey series is served; the inactive P2P tier is not, even for old rows
     tiers = next((p["tiers"] for p in body["points"] if p["tiers"]), {})
-    assert tiers.get("tier1_aggregator") == 1500.0
-    assert tiers.get("tier2_p2p") == 1505.0
+    assert tiers == {"tier1_aggregator": 1500.0}
 
 
 def test_latest_surfaces_tiers_and_spread(client):
@@ -85,26 +85,34 @@ def test_latest_surfaces_tiers_and_spread(client):
     cons = body["consensus"]
     assert cons["inter_tier_spread_pct"] == 0.33
     tiers = {t["tier"]: t for t in cons["tiers"]}
-    assert set(tiers) == {"tier1_aggregator", "tier2_p2p"}
-    assert tiers["tier2_p2p"]["rate"] == 1505.0
-    assert tiers["tier1_aggregator"]["weight"] == 0.5
+    assert set(tiers) == {"tier1_aggregator"}  # inactive P2P tier is left out
+    assert tiers["tier1_aggregator"]["rate"] == 1500.0
 
 
 def test_sources_divergence(client):
     body = client.get("/api/sources", params={"currency": "USD"}).json()
     assert body["consensus"] == 1502.0
     sources = {s["source"]: s for s in body["sources"]}
+    assert set(sources) == {"aboki", "ngnrates"}  # P2P sources are not listed
     assert sources["aboki"]["mid"] == 1500.0
     assert sources["aboki"]["divergence_pct"] == pytest.approx(-0.133, abs=0.01)
     # rejected flag mirrors the consensus run's rejected_sources set.
     assert sources["aboki"]["rejected"] is False
-    assert sources["p2p"]["rejected"] is True
+    assert sources["ngnrates"]["rejected"] is True
     # reliability surfaced where a score exists; None for unseen sources.
     assert sources["aboki"]["reliability"] == 0.8
-    assert sources["p2p"]["reliability"] is None
+    assert sources["ngnrates"]["reliability"] is None
     # correlated_with is symmetric across a flagged pair.
-    assert sources["aboki"]["correlated_with"] == "p2p"
-    assert sources["p2p"]["correlated_with"] == "aboki"
+    assert sources["aboki"]["correlated_with"] == "ngnrates"
+    assert sources["ngnrates"]["correlated_with"] == "aboki"
+
+
+def test_p2p_comes_back_when_tier_is_active(client, monkeypatch):
+    monkeypatch.setattr(settings, "active_tiers", ["tier1_aggregator", "tier2_p2p"])
+    srcs = client.get("/api/sources", params={"currency": "USD"}).json()["sources"]
+    assert "quidax" in {s["source"] for s in srcs}
+    cons = client.get("/api/rates/latest", params={"currency": "USD"}).json()["consensus"]
+    assert {t["tier"] for t in cons["tiers"]} == {"tier1_aggregator", "tier2_p2p"}
 
 
 def test_unknown_currency_404(client):

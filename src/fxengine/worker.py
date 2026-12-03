@@ -104,7 +104,8 @@ def run_ingest(storage: Storage) -> None:
 
     by_ccy: dict[str, list] = defaultdict(list)
     for mid in to_mids(market):
-        by_ccy[mid.currency].append(mid)
+        if mid.tier.value in settings.active_tiers:  # inactive tiers: stored above, not used
+            by_ccy[mid.currency].append(mid)
 
     for currency in settings.currencies:
         mids = by_ccy.get(currency, [])

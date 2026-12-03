@@ -91,6 +91,7 @@ def latest(currency: str = Query("USD")) -> LatestOut:
             n_rejected=t["n_rejected"], dispersion=t["dispersion"], weight=t["weight"],
         )
         for t in (storage.latest_tier_consensus(c) if cons_row else [])
+        if t["tier"] in settings.active_tiers
     ]
     consensus = (
         ConsensusOut(
@@ -127,6 +128,8 @@ def history(currency: str = Query("USD"), days: int = Query(30, ge=1, le=365)) -
         t = row["computed_at"]
         points.setdefault(t, HistoryPoint(t=datetime.fromisoformat(t))).consensus = row["rate"]
     for row in storage.tier_consensus_history(c, since):
+        if row["tier"] not in settings.active_tiers:
+            continue
         t = row["computed_at"]
         pt = points.setdefault(t, HistoryPoint(t=datetime.fromisoformat(t)))
         pt.tiers[row["tier"]] = row["rate"]
@@ -171,6 +174,8 @@ def sources(currency: str = Query("USD")) -> SourcesOut:
 
     out = []
     for row in storage.latest_observations(c):
+        if row["tier"] not in settings.active_tiers:
+            continue
         divergence = (
             round((row["mid"] - cons_rate) / cons_rate * 100, 3) if cons_rate else None
         )
