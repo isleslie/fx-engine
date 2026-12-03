@@ -4,8 +4,6 @@
 # and reads a currency code + rate(s) from each. Sources that need genuinely
 # custom logic stay as bespoke modules (see docs/sources.md):
 #   - aboki      : fetches three separate per-currency pages (not one homepage)
-#   - talentbase : per-currency tables keyed by "(XXX to NGN)" with label-based
-#                  Buying/Selling rows (not positional cells)
 #
 # Per entry:
 #   name           display + Observation source name
@@ -20,6 +18,12 @@
 #   OR
 #     buy_selector + sell_selector     two separate cells
 #   currencies     optional ISO allow-list (defaults to settings.currencies)
+#
+# Frozen-page guard (optional; use it whenever the page prints a publish time):
+#   published_selector   CSS selector for the publish time (Lagos time)
+#   published_pattern    regex; group 1 is the timestamp text
+#   published_format     strptime format for that text
+#   max_age_hours        drop the source once the page is older than this
 
 sources:
   # Migrated from the former bespoke ngnrates.py. Black-market card per currency;
@@ -32,18 +36,38 @@ sources:
     value_selector: 'a[href*="/black-market"] span.ng-val'
     value_pattern: '([\d.,]+)\s*/\s*([\d.,]+)'
 
-  # Migrated from the former bespoke nairatoday.py. One table row per currency;
-  # ISO code is in parens in the first cell, Buy/Sell are the next two cells.
+  # Added 2026-12-03 to replace talentbase and nairatoday. Publishes three times
+  # each working day; the first session card on the page is the latest. robots.txt
+  # allows all but /admin/ and /install/, and its terms don't restrict reading.
+  # 120h covers a four-day holiday weekend.
+  - name: nairablackmarket
+    url: "https://www.nairablackmarket.com/"
+    enabled: true
+    container: "div.rate-session-stack > section.rate-session-card:first-child table tr"
+    code_selector: "td:nth-of-type(1)"
+    code_pattern: '^([A-Z]{3})/NGN$'
+    buy_selector: "td:nth-of-type(2)"
+    sell_selector: "td:nth-of-type(3)"
+    published_selector: "div.rate-session-stack > section.rate-session-card:first-child div.muted"
+    published_pattern: '(\d{2} \w{3} \d{4}, \d{2}:\d{2} [AP]M)'
+    published_format: "%d %b %Y, %I:%M %p"
+    max_age_hours: 120
+
+  # Disabled 2026-12-03: the page's rates are frozen. USD has sat at 1,380/1,390
+  # (the early-November level) while the market moved to ~1,460, yet the page
+  # re-dates itself daily and says "updated today". It prints no real publish time
+  # to guard on. Re-enable only once its rates are seen to move.
   - name: nairatoday
     url: "https://nairatoday.com/"
-    enabled: true
+    enabled: false
     container: "table.nt-rates-table tr"
     code_selector: "td:nth-of-type(1)"
     code_pattern: '\(([A-Z]{3})\)'
     buy_selector: "td:nth-of-type(2)"
     sell_selector: "td:nth-of-type(3)"
 
-  # Disabled (verified 2026-06-13): robots.txt permits (only /wp-admin/), but the
+  # Disabled: as of 2026-12-03 the domain no longer exists. Before that
+  # (verified 2026-06-13) robots.txt permitted it (only /wp-admin/), but the
   # homepage is a USD-base *international* FX table (decimals like 0.8671 EUR/USD),
   # not a clean NGN parallel survey — no safe generic selector. Revisit via its
   # claimed CurrencyRate API or deeper markup before enabling.

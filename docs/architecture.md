@@ -63,6 +63,11 @@ as ground truth.
 
 1. **Normalize** (`normalize.py`) — per source per currency: buy+sell → average;
    single side taken as-is; official-tier observations excluded from the panel.
+   *Frozen-page guard* (`adapters/generic.py`): survey readings are stamped with
+   fetch time, so a page that quietly stops updating would otherwise look fresh
+   forever. Where a page prints its own publish time, the registry entry sets a
+   `max_age_hours`; past that (or if the time can't be found) the adapter raises and
+   the source drops out of the run. Sources silent for 24h also leave `/api/sources`.
 2. **Tier-aware reconciliation** (`consensus.py`) — group surviving observations by
    tier (survey aggregators vs transaction-based P2P/exchange), then:
    - **Within-tier outlier rejection** (`outliers.py`) — median + scaled MAD

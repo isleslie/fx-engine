@@ -25,11 +25,13 @@ scrapes, and **bespoke modules** for sites that need custom logic.
 | Source | Status | Notes |
 |---|---|---|
 | abokiforex.app | **WIRED** — bespoke (`aboki.py`) | One headline rate per currency (no buy/sell), one page each for USD/GBP/EUR; rate from the "1 X to Naira" converter row. Bespoke: fetches three per-currency pages, not one homepage. robots.txt disallows nothing. |
-| talentbase.ng | **WIRED** — bespoke (`talentbase.py`) | One table per currency keyed by "(XXX to NGN)", with label-based Buying/Selling rows. Bespoke: label-matching, not positional cells. robots.txt: `Allow: /`. |
+| talentbase.ng | **RETIRED** (2026-12-03) | The domain no longer exists (NXDOMAIN from the .ng registry). Last reading 2026-11-16. Module, test and fixture removed. |
 | ngnrates.com | **WIRED** — registry | `div.ng-box` cards: ISO in `span.ng-fc`, Black Market row's `span.ng-val` = "buy / sell". Migrated from a module to a YAML entry. robots.txt: `Allow: /`. |
-| nairatoday.com | **WIRED** — registry | `table.nt-rates-table` rows (Currency/Buy/Sell/CBN/Change); ISO in parens. Migrated to a YAML entry. robots.txt: `/api/` disallowed (we scrape the page), pages allowed. |
+| nairatoday.com | registry entry, `enabled: false` (2026-12-03) | **Frozen.** USD stuck at 1,380/1,390, the early-November level, while the market moved to ~1,460. The page still re-dates itself and says "updated today", and prints no real publish time to guard on. Re-enable only once its rates are seen to move. |
+| nairablackmarket.com | **WIRED** — registry (2026-12-03) | Replaces the two above. Publishes three sessions per working day; we read only the first (latest) session card. Prints its own publish time, so the frozen-page guard applies (120h). robots.txt allows all but `/admin/` and `/install/`; terms don't restrict reading. |
+| abokidollar.com | rejected (2026-12-03) | robots.txt permits, but its "CBN" USD rate reads 1,470 against a real ~1,384, so its numbers aren't live. |
 | nairaspot.com | **SKIPPED** | Next.js shell — crawlable HTML carries zero rate values; rates load client-side from `/api/`, which robots.txt disallows. Nothing compliant to scrape. |
-| fxratetoday.com | registry entry, `enabled: false` | robots.txt permits (only `/wp-admin/`), but the homepage is a USD-base *international* FX table (decimals like 0.8671 EUR/USD), not a clean NGN parallel survey. No safe generic selector; revisit via its claimed CurrencyRate API. |
+| fxratetoday.com | registry entry, `enabled: false` | Domain no longer exists as of 2026-12-03. |
 | monierate.com | not wired | Prior-art aggregator (its own published spread tracker) rather than a raw dealer survey — ingesting it would be a derived/competitor number, not an independent sensor (same category issue as CoinGecko). Cloudflare content-signals robots.txt. Skip. |
 
 ## Tier 2 — transaction-based (USDT/NGN ≈ USD), `Tier.P2P`

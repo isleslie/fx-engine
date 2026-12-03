@@ -8,15 +8,18 @@ a fixture and gets a smoke test for free.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 import respx
 
+from fxengine.adapters import generic, live_adapters
 from fxengine.adapters.base import make_client
 from fxengine.adapters.generic import (
     GenericSurveyAdapter,
+    check_not_frozen,
     load_registry,
     parse_entry,
 )
@@ -52,17 +55,57 @@ def test_ngnrates_values_match_legacy_parser():
     assert (r[("GBP", Side.BUY)], r[("GBP", Side.SELL)]) == (1850.0, 1880.0)
 
 
-def test_nairatoday_values_match_legacy_parser():
-    r = _rows("nairatoday")
-    assert (r[("USD", Side.BUY)], r[("USD", Side.SELL)]) == (1388.0, 1400.0)
-    assert (r[("GBP", Side.BUY)], r[("GBP", Side.SELL)]) == (1840.0, 1880.0)
-    assert (r[("EUR", Side.BUY)], r[("EUR", Side.SELL)]) == (1590.0, 1620.0)
+# The fixture's latest session: 03 Dec 2026, 03:54 PM Lagos = 14:54 UTC.
+NBM_PUBLISHED = datetime(2026, 12, 3, 14, 54, tzinfo=UTC)
+NBM_HTML = (FIX / "nairablackmarket.html").read_text(encoding="utf-8")
+
+
+def test_nairablackmarket_reads_only_the_latest_session():
+    rows = parse_entry(_by_name("nairablackmarket"), NBM_HTML, MAJORS)
+    assert len(rows) == 6  # three sessions on the page; one buy + sell per major
+    r = {(c, side): rate for c, side, rate in rows}
+    assert (r[("USD", Side.BUY)], r[("USD", Side.SELL)]) == (1450.0, 1465.0)
+    assert (r[("GBP", Side.BUY)], r[("GBP", Side.SELL)]) == (1870.0, 1909.0)
+    assert (r[("EUR", Side.BUY)], r[("EUR", Side.SELL)]) == (1570.0, 1610.0)
+
+
+def test_frozen_guard_accepts_fresh_and_rejects_old_page():
+    entry = _by_name("nairablackmarket")
+    check_not_frozen(entry, NBM_HTML, NBM_PUBLISHED + timedelta(hours=119))
+    with pytest.raises(ValueError, match="stale"):
+        check_not_frozen(entry, NBM_HTML, NBM_PUBLISHED + timedelta(hours=121))
+
+
+def test_frozen_guard_fails_closed_when_publish_time_missing():
+    with pytest.raises(ValueError, match="publish time not found"):
+        check_not_frozen(_by_name("nairablackmarket"), "<html></html>", NBM_PUBLISHED)
+
+
+@respx.mock
+def test_adapter_drops_a_frozen_page(monkeypatch):
+    entry = _by_name("nairablackmarket")
+    respx.get(entry.url).mock(return_value=httpx.Response(200, text=NBM_HTML))
+
+    async def run():
+        async with make_client() as client:
+            return await GenericSurveyAdapter(client, entry).fetch()
+
+    monkeypatch.setattr(generic, "utcnow", lambda: NBM_PUBLISHED + timedelta(hours=1))
+    assert {o.currency for o in asyncio.run(run())} == {"USD", "GBP", "EUR"}
+    monkeypatch.setattr(generic, "utcnow", lambda: NBM_PUBLISHED + timedelta(days=30))
+    with pytest.raises(ValueError, match="stale"):
+        asyncio.run(run())
+
+
+def test_live_panel_has_no_dead_or_frozen_sources():
+    names = {a.name for a in live_adapters(client=None)}
+    assert names == {"cbn", "aboki", "quidax", "luno", "ngnrates", "nairablackmarket"}
 
 
 def test_disabled_entries_excluded():
     names = {e.name for e in ENABLED}
-    assert "fxratetoday" not in names  # enabled: false in the registry
-    assert {"ngnrates", "nairatoday"} <= names
+    assert not {"fxratetoday", "nairatoday"} & names  # enabled: false in the registry
+    assert {"ngnrates", "nairablackmarket"} <= names
 
 
 def test_missing_registry_degrades_to_empty(tmp_path):

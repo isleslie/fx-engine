@@ -120,6 +120,22 @@ def test_recent_source_mids_groups_by_run(tmp_path):
     storage.close()
 
 
+def test_latest_observations_drops_sources_that_went_silent(tmp_path):
+    storage = make_storage(tmp_path)
+    now = utcnow()
+    for source, at in (
+        ("live", now),
+        ("brief_outage", now - timedelta(hours=5)),
+        ("dead", now - timedelta(days=18)),
+    ):
+        storage.insert_observations(
+            [Observation(source, Tier.AGGREGATOR, "USD", Side.MID, 1460.0, at)], ingested_at=at
+        )
+    assert {r["source"] for r in storage.latest_observations("USD")} == {"live", "brief_outage"}
+    assert storage.latest_observations("GBP") == []
+    storage.close()
+
+
 def test_official_separate_from_market(tmp_path):
     storage = make_storage(tmp_path)
     now = utcnow()

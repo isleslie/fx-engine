@@ -10,7 +10,7 @@ Three tables:
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .models import ConsensusRate, Observation
@@ -264,8 +264,22 @@ class Storage:
             (currency, _iso(since)),
         ).fetchall()
 
-    def latest_observations(self, currency: str) -> list[sqlite3.Row]:
-        """Most recent reading per source for the divergence panel."""
+    def latest_observations(
+        self, currency: str, max_lag_hours: float = 24.0
+    ) -> list[sqlite3.Row]:
+        """Most recent reading per source for the divergence panel.
+
+        Sources last seen more than `max_lag_hours` before the newest reading are
+        left out, so a dead or retired source can't linger as if it were current.
+        Measured against the newest reading, not the clock, so a worker outage
+        doesn't blank the whole panel.
+        """
+        newest = self.conn.execute(
+            "SELECT MAX(observed_at) FROM observations WHERE currency = ?", (currency,)
+        ).fetchone()[0]
+        if newest is None:
+            return []
+        cutoff = _iso(datetime.fromisoformat(newest) - timedelta(hours=max_lag_hours))
         return self.conn.execute(
             """
             SELECT o.source, o.tier, o.currency,
@@ -275,12 +289,13 @@ class Storage:
                 SELECT source, MAX(observed_at) AS latest
                 FROM observations WHERE currency = ?
                 GROUP BY source
+                HAVING latest >= ?
             ) last ON last.source = o.source AND last.latest = o.observed_at
             WHERE o.currency = ?
             GROUP BY o.source
             ORDER BY mid
             """,
-            (currency, currency),
+            (currency, cutoff, currency),
         ).fetchall()
 
     def close(self) -> None:
